@@ -424,7 +424,8 @@
     const safetyInfo = analyzeSafety(repo, fileNames, usefulDocs);
     const localRunInfo = analyzeLocalRun(repo, fileNames, topLangs, downloadInfo, readme);
     const intro = extractIntroSentences(readme, repo.description || "");
-    const plainSummary = composeFriendlySummary(repo, projectInfo, intro);
+    const plainSummary = composeTwoSentenceSummary(repo, projectInfo, intro);
+    const fiveAnswers = buildFiveAnswers({ repo, projectInfo, downloadInfo, safetyInfo, localRunInfo, fileNames, topLangs, readme });
     const features = extractFeatures(readme);
     const quickStart = extractQuickStart(readme);
     const stackNotes = buildStackNotes(topLangs, fileNames);
@@ -448,6 +449,7 @@
       usefulDocs,
       safetyInfo,
       localRunInfo,
+      fiveAnswers,
       plainSummary,
       features,
       topLangs,
@@ -865,6 +867,186 @@
     };
   }
 
+  function composeTwoSentenceSummary(repo, info, intro) {
+    // Strictly 2 simple, jargon-free sentences
+    let first = "";
+    let second = "";
+
+    if (intro) {
+      const split = softenJargon(intro).match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [];
+      const clean = split.map((s) => s.trim()).filter((s) => s.length >= 15);
+      if (clean[0]) first = ensurePeriod(clean[0]);
+      if (clean[1]) second = ensurePeriod(clean[1]);
+    }
+
+    if (!first) {
+      first = repo.description
+        ? ensurePeriod(softenJargon(repo.description))
+        : `${repo.name} is ${info.friendRole} shared publicly by ${repo.owner.login}.`;
+    }
+
+    if (!second) {
+      if (repo.archived) {
+        second = "The creators retired this project, so it is no longer getting updates.";
+      } else {
+        second = `In short, it is ${info.friendRole} that you can explore for free on GitHub.`;
+      }
+    }
+
+    return `${first} ${second}`;
+  }
+
+  function buildFiveAnswers({ repo, projectInfo, downloadInfo, safetyInfo, localRunInfo, fileNames, topLangs, readme }) {
+    const readmeLow = readme.toLowerCase();
+    const isDocsOnly = topLangs.length === 0 || /awesome[- ]/.test(repo.name.toLowerCase());
+    const hasDocker = fileNames.includes("dockerfile") || fileNames.includes("docker-compose.yml") || fileNames.includes("docker-compose.yaml");
+    const hasNode = fileNames.includes("package.json");
+    const hasPython = fileNames.includes("requirements.txt") || fileNames.includes("pyproject.toml") || fileNames.includes("setup.py");
+    const hasRust = fileNames.includes("cargo.toml");
+    const hasGo = fileNames.includes("go.mod");
+    const hasJava = fileNames.includes("pom.xml") || fileNames.includes("build.gradle");
+    const hasGpu = /\b(cuda|nvidia|gpu|vram)\b/.test(readmeLow);
+    const needsKey = fileNames.some((f) => f.includes(".env.example") || f.includes(".env.sample")) || /\b(api[_ ]?key|access token|openai_api_key|gemini_api_key)\b/.test(readmeLow);
+    const mentionsPaid = /\b(paid plan|pricing|subscription|pro plan|enterprise plan|billing)\b/.test(readmeLow);
+
+    // 2. Who is it for, and a real example
+    const badge = projectInfo.badge;
+    let who = "Curious readers and people who want to explore or use this software.";
+    let example = `Example: Someone interested in ${repo.name} opens the page to read what it does or grab a download.`;
+
+    if (badge === "Collection of Links") {
+      who = "Anyone looking for trustworthy, hand-picked links on this topic — no coding needed.";
+      example = "Example: You open the page, scroll to a category you care about, and click straight to the best free tools or articles people recommend.";
+    } else if (badge === "Guide / Learning Material") {
+      who = "Beginners, students, or anyone trying to learn a new topic step by step.";
+      example = "Example: You bookmark this link like a free online textbook and read one section at a time.";
+    } else if (badge === "Media / Download Tool") {
+      who = "People who save, convert, or organize videos, music, or media files.";
+      example = "Example: You paste a video link into the tool to save a copy for offline watching.";
+    } else if (badge === "Browser Add-on") {
+      who = "Everyday web users who want an extra feature inside Chrome, Firefox, or similar browsers.";
+      example = "Example: You add it to your browser once, and it automatically adds a handy button or filter on websites you visit.";
+    } else if (badge === "Text-Command Tool") {
+      who = "Tech-savvy users and programmers who are comfortable typing short text commands.";
+      example = "Example: Instead of clicking through menus, a user types one short command to finish a repetitive computer chore in seconds.";
+    } else if (badge === "Behind-the-Scenes Kit") {
+      who = "Software developers who build websites, apps, or online services.";
+      example = "Example: A developer uses this behind the scenes so a login page, booking system, or mobile app can save and load data reliably.";
+    } else if (badge === "Website Building Block") {
+      who = "Web and app developers designing screens, buttons, and layouts.";
+      example = "Example: A programmer building an online store uses this so the shopping cart updates instantly without reloading the whole page.";
+    } else if (badge === "AI Project") {
+      who = "Researchers, developers, or curious users exploring smart software and AI.";
+      example = "Example: Someone tries the demo website (if offered) or runs the AI model on a computer to summarize text, generate images, or answer questions.";
+    } else if (badge === "Phone App / Kit") {
+      who = "Phone users (if there's a download) or developers building iPhone and Android apps.";
+      example = "Example: You install the app on your phone, or a developer reuses its pieces to build a new mobile app faster.";
+    } else if (badge === "Game / Game Tool") {
+      who = "Gamers looking to play, or creators building their own games.";
+      example = "Example: You download the latest release to play, or open the tools to design levels and characters.";
+    } else if (badge === "Self-Hosted App") {
+      who = "Privacy-minded people or small teams who prefer running their own copy of an app.";
+      example = "Example: Instead of paying a monthly fee for an online service, someone runs this on their own computer or home server.";
+    }
+
+    // 3. What do I need to use it? (Computer, accounts, cost)
+    let computer = "A regular Windows, Mac, or Linux computer.";
+    if (isDocsOnly) {
+      computer = "Any phone, tablet, or computer with a web browser.";
+    } else if (downloadInfo.hasDownload) {
+      computer = downloadInfo.desc.replace(/^Available files look compatible with:\s*/i, "Compatible with: ");
+    } else if (hasGpu) {
+      computer = "A powerful computer with a dedicated graphics card (GPU) is likely needed.";
+    }
+
+    let accounts = "No account needed just to read or download on GitHub.";
+    if (needsKey) {
+      accounts = "You'll likely need an account and a secret API key from an outside service to unlock all features.";
+    } else if (/\b(sign up|log in|login|oauth)\b/.test(readmeLow)) {
+      accounts = "May ask you to sign in or connect an account depending on which features you use.";
+    }
+
+    let cost = repo.license?.spdx_id
+      ? "Free to download and use (open-source)."
+      : "Free to view on GitHub — check the license file before commercial use.";
+    if (mentionsPaid) {
+      cost = "The code here is free to view, though the creators may also offer a paid hosted plan or extra paid features.";
+    } else if (needsKey) {
+      cost += " Outside services (like AI APIs) may charge their own usage fees.";
+    }
+
+    // 4. Is it hard to install? (Easy, Medium, Hard + reason)
+    let difficulty = "Medium";
+    let difficultyClass = "medium";
+    let reason = "You don't need to be an expert, though it takes a few setup steps.";
+
+    if (isDocsOnly) {
+      difficulty = "Easy";
+      difficultyClass = "easy";
+      reason = "There is nothing to install — you just open the page and read.";
+    } else if (downloadInfo.hasDownload) {
+      difficulty = "Easy";
+      difficultyClass = "easy";
+      reason = "There is a ready-made download file you can grab without touching any code.";
+    } else if (badge === "Browser Add-on") {
+      difficulty = "Easy";
+      difficultyClass = "easy";
+      reason = "Browser add-ons usually install in one or two clicks from Chrome or Firefox's store.";
+    } else if (hasDocker) {
+      difficulty = "Medium";
+      difficultyClass = "medium";
+      reason = "You need to install Docker first and run one or two typed commands.";
+    } else if (hasNode || hasPython) {
+      difficulty = "Medium";
+      difficultyClass = "medium";
+      reason = `It has standard setup files, so you install ${hasNode ? "Node.js" : "Python"} and run a couple of typed commands.`;
+    } else if (hasGpu || hasRust || hasGo || hasJava || needsKey) {
+      difficulty = "Hard";
+      difficultyClass = "hard";
+      const extras = [];
+      if (hasGpu) extras.push("a graphics card setup");
+      if (needsKey) extras.push("API keys/accounts");
+      if (hasRust || hasGo || hasJava) extras.push("compiling the code from scratch");
+      reason = `It usually requires ${extras.length > 0 ? extras.join(" and ") : "technical developer tools"} to get running.`;
+    } else {
+      difficulty = "Hard";
+      difficultyClass = "hard";
+      reason = "There is no ready-made installer or simple setup file, so a programmer would likely need to help.";
+    }
+
+    // 5. Can I trust it? (Last update, license, warnings)
+    const updatedDate = new Date(repo.pushed_at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+    const daysAgo = Math.max(0, Math.floor((Date.now() - new Date(repo.pushed_at).getTime()) / (1000 * 60 * 60 * 24)));
+    const lastUpdate = `${updatedDate} (${formatRelativeDays(daysAgo)})`;
+    const licenseShort = repo.license?.spdx_id
+      ? `${repo.license.spdx_id} — ${repo.license.spdx_id === "MIT" || repo.license.spdx_id === "Apache-2.0" || repo.license.spdx_id === "BSD-3-Clause" ? "generally free to use with credit" : "check the LICENSE file for rules"}`
+      : "No license listed (be careful before reusing it)";
+
+    const warnings = [];
+    if (repo.archived) warnings.push("Retired project — no more updates or security fixes.");
+    else if (daysAgo > 365) warnings.push("Hasn't been updated in over a year.");
+    if (!repo.license?.spdx_id) warnings.push("Missing a clear license.");
+    if (repo.stargazers_count < 100) warnings.push("Very few people have bookmarked it so far.");
+    if (needsKey) warnings.push("Asks for API keys or passwords — never share yours publicly.");
+    if (safetyInfo.checks.every((c) => !/Security Policy/i.test(c.text))) {
+      warnings.push("No separate Security Policy file listed.");
+    }
+
+    return {
+      who,
+      example,
+      computer,
+      accounts,
+      cost,
+      difficulty,
+      difficultyClass,
+      reason,
+      lastUpdate,
+      licenseShort,
+      warnings,
+    };
+  }
+
   function composeFriendlySummary(repo, info, intro) {
     if (intro) {
       const softened = softenJargon(intro);
@@ -1144,10 +1326,50 @@
     link.href = repo.html_url;
     link.textContent = "Open original GitHub page";
 
-    // Summary with interactive hover/tap tooltips on tech words
+    // 1. What is this? (2 plain sentences with hover/tap tooltips)
     const { html: annotatedSummary, count: tipCount } = annotateTermsWithTooltips(a.plainSummary);
-    document.getElementById("plain-summary").innerHTML = annotatedSummary;
+    document.getElementById("q-what").innerHTML = annotatedSummary;
     document.getElementById("tooltip-hint").classList.toggle("hidden", tipCount === 0);
+
+    // 2. Who is it for, and what can I do with it?
+    document.getElementById("q-who").textContent = a.fiveAnswers.who;
+    document.getElementById("q-example").textContent = a.fiveAnswers.example;
+
+    // 3. What do I need to use it?
+    const needList = document.getElementById("q-need-list");
+    needList.innerHTML = "";
+    [
+      { label: "Computer:", val: a.fiveAnswers.computer },
+      { label: "Accounts:", val: a.fiveAnswers.accounts },
+      { label: "Cost:", val: a.fiveAnswers.cost },
+    ].forEach((item) => {
+      const li = document.createElement("li");
+      li.innerHTML = `<strong>${escapeHtml(item.label)}</strong> ${escapeHtml(item.val)}`;
+      needList.appendChild(li);
+    });
+
+    // 4. Is it hard to install?
+    const diffBadge = document.getElementById("q-install-badge");
+    diffBadge.textContent = a.fiveAnswers.difficulty;
+    diffBadge.className = `difficulty-badge ${a.fiveAnswers.difficultyClass}`;
+    document.getElementById("q-install-reason").textContent = a.fiveAnswers.reason;
+
+    // 5. Can I trust it?
+    const qTrustList = document.getElementById("q-trust-list");
+    qTrustList.innerHTML = "";
+    const trustRows = [
+      { label: "Last update:", val: a.fiveAnswers.lastUpdate },
+      { label: "License:", val: a.fiveAnswers.licenseShort },
+      {
+        label: "Warnings:",
+        val: a.fiveAnswers.warnings.length > 0 ? a.fiveAnswers.warnings.join(" ") : "No major warning signs spotted in public info.",
+      },
+    ];
+    trustRows.forEach((item) => {
+      const li = document.createElement("li");
+      li.innerHTML = `<strong>${escapeHtml(item.label)}</strong> ${escapeHtml(item.val)}`;
+      qTrustList.appendChild(li);
+    });
 
     // Everyday analogy
     const analogyBox = document.getElementById("analogy-box");
@@ -1386,17 +1608,15 @@
       `${repo.name} — ${a.projectInfo.badge}`,
       `Link: ${repo.html_url}`,
       "",
-      "In simple English:",
-      a.plainSummary,
+      `1. What is this?\n${a.plainSummary}`,
       "",
-      a.projectInfo.usabilityTitle,
-      a.projectInfo.usabilityDesc,
+      `2. Who is it for, and what can I do with it?\n${a.fiveAnswers.who}\n${a.fiveAnswers.example}`,
       "",
-      `Safety check: ${a.safetyInfo.verdict}`,
-      `Run locally? ${a.localRunInfo.verdict} — ${a.localRunInfo.summary}`,
-      `Still updated? ${a.activityNote}`,
-      `Popularity: ${a.trustNote}`,
-      `Free to use? ${licenseText}`,
+      `3. What do I need to use it?\n- Computer: ${a.fiveAnswers.computer}\n- Accounts: ${a.fiveAnswers.accounts}\n- Cost: ${a.fiveAnswers.cost}`,
+      "",
+      `4. Is it hard to install?\n${a.fiveAnswers.difficulty} — ${a.fiveAnswers.reason}`,
+      "",
+      `5. Can I trust it?\n- Last update: ${a.fiveAnswers.lastUpdate}\n- License: ${a.fiveAnswers.licenseShort}\n- Warnings: ${a.fiveAnswers.warnings.length > 0 ? a.fiveAnswers.warnings.join(" ") : "No major warning signs spotted in public info."}\n(A popular project isn't automatically safe.)`,
     ].join("\n");
   }
 

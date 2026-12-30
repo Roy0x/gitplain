@@ -104,11 +104,37 @@
             </div>
           </div>
 
-          <div class="plain-summary-box">
-            <div class="section-eyebrow">What this is, in simple English</div>
-            <p id="plain-summary" class="plain-summary"></p>
-            <p id="tooltip-hint" class="tooltip-hint hidden">Tip: hover or tap any <span class="term-sample">underlined word</span> to see what it means.</p>
-          </div>
+          <!-- 5 Core Plain-English Answers -->
+          <section class="five-questions" aria-label="Five simple answers about this project">
+            <div class="qa-item qa-wide">
+              <div class="qa-question">1. What is this?</div>
+              <p id="q-what" class="plain-summary"></p>
+              <p id="tooltip-hint" class="tooltip-hint hidden">Tip: hover or tap any <span class="term-sample">underlined word</span> to see what it means.</p>
+            </div>
+
+            <div class="qa-item">
+              <div class="qa-question">2. Who is it for, and what can I do with it?</div>
+              <p id="q-who" class="qa-text"></p>
+              <p id="q-example" class="qa-example"></p>
+            </div>
+
+            <div class="qa-item">
+              <div class="qa-question">3. What do I need to use it?</div>
+              <ul id="q-need-list" class="qa-bullets"></ul>
+            </div>
+
+            <div class="qa-item">
+              <div class="qa-question">4. Is it hard to install?</div>
+              <div id="q-install-badge" class="difficulty-badge"></div>
+              <p id="q-install-reason" class="qa-text"></p>
+            </div>
+
+            <div class="qa-item">
+              <div class="qa-question">5. Can I trust it?</div>
+              <ul id="q-trust-list" class="qa-bullets"></ul>
+              <p class="trust-reminder">Remember: a popular project isn't automatically safe. Bookmarks (stars) show popularity, not a security check.</p>
+            </div>
+          </section>
 
           <div id="analogy-box" class="analogy-box hidden">
             <span class="analogy-label">Think of it like:</span>
